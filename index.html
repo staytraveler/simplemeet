@@ -179,9 +179,9 @@
     <div class="card">
       <h2>1. 링크 만들어 공유하기</h2>
       <p class="hint">모임 이름과 기간을 정해서 링크를 단톡방에 올리면, 멤버들은 그 기간 안에서만 날짜를 골라요.</p>
-      <input type="text" id="rTitle" placeholder="예: 000 모임" maxlength="30" />
+      <input type="text" id="rTitle" placeholder="예: 000 모임" maxlength="30" autocomplete="off" />
       <div class="range-row">
-        <input type="date" id="rFrom" /> <span>~</span> <input type="date" id="rTo" />
+        <input type="date" id="rFrom" autocomplete="off" /> <span>~</span> <input type="date" id="rTo" autocomplete="off" />
       </div>
       <div class="row" style="margin-top:10px">
         <button class="btn primary" id="copyLink">🔗 링크 복사</button>
@@ -287,9 +287,10 @@
   // 멤버: 링크 주소의 ?from=…&to=…&t=… 로 받은 기간
   const qs = new URLSearchParams(location.search);
   const RANGE = makeRange(qs.get("from"), qs.get("to"), qs.get("t"));
-  // 대표: 직접 정한 기간 (없으면 링크로 들어온 기간을 그대로 씀)
-  const LS_RANGE = "moim.range";
-  let hostRange = (() => { const r = load(LS_RANGE, null); return r ? makeRange(r.from, r.to, r.title) : RANGE; })();
+  // 대표: 링크 카드에 정한 기간. 저장하지 않음 (멤버 코드에 이미 기간 안의 날짜만 들어 있어서 취합에는 필요 없음)
+  // 링크로 들어왔으면 그 기간으로 미리 채움
+  let hostRange = RANGE;
+  localStorage.removeItem("moim.range"); // 예전 버전이 저장해둔 값 정리
 
   // ---------- 달력 공통 ----------
   // range 밖의 날짜는 지난 날짜처럼 회색으로 막음
@@ -497,7 +498,6 @@
     $("rInfo").style.color = r.ok ? "" : "var(--danger)";
     if (!r.ok) return;
     hostRange = r.range;
-    if (hostRange) localStorage.setItem(LS_RANGE, JSON.stringify(hostRange)); else localStorage.removeItem(LS_RANGE);
     if (hostRange) [hY, hM] = ymOf(hostRange.from > todayKey ? hostRange.from : todayKey);
     renderRank(); renderHeat();
   }
