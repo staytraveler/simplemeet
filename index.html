@@ -11,6 +11,9 @@
     --accent: #3d63dd; --danger: #d04545;
   }
   * { box-sizing: border-box; }
+  /* 가장 좁은 폰 폭(360px)보다 작아지면 레이아웃이 깨지므로, 그 아래로는 줄이지 않고 가로 스크롤 */
+  html, body { min-width: 360px; }
+  .btn, .tab, h1, .share-box span { white-space: nowrap; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); }
   header { background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
@@ -110,7 +113,17 @@
   .filters label { display: inline-flex; gap: 6px; align-items: center; }
   select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; }
   .detail { margin-top: 12px; font-size: 13px; background: #f8f9fb; border-radius: 10px; padding: 10px 12px; }
-  @media (max-width: 480px) { .day { font-size: 13px; border-radius: 8px; } .tab { padding: 8px 8px; } h1 { font-size: 16px; } }
+  @media (max-width: 480px) {
+    .day { font-size: 13px; border-radius: 8px; } .tab { padding: 8px 8px; } h1 { font-size: 16px; }
+    .card { padding: 14px; }
+    /* 아이폰은 글자가 16px보다 작은 입력칸을 누르면 화면을 확대해버림 */
+    input[type=text], textarea, select { font-size: 16px; }
+    .steps { gap: 4px; flex-wrap: nowrap; }
+    .st { padding: 4px 7px; font-size: 12px; gap: 3px; }
+    .st b { font-size: 10px; }
+    .share-box { width: 100%; justify-content: space-between; }
+  }
+  .day { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 </style>
 </head>
 <body>
@@ -137,7 +150,7 @@
       <div class="steps">
         <span class="st yes"><b>1클릭</b>가능</span><i>›</i>
         <span class="st no"><b>2클릭</b>불가</span><i>›</i>
-        <span class="st clr"><b>3클릭</b>미정 (흰 칸)</span>
+        <span class="st clr"><b>3클릭</b>미정</span>
       </div>
       <div class="cal-head">
         <button class="btn" id="mePrev">‹</button>
@@ -337,9 +350,21 @@
   grid.addEventListener("mousedown", e => { if (startDrag(e.clientX, e.clientY)) e.preventDefault(); });
   window.addEventListener("mousemove", e => moveDrag(e.clientX, e.clientY));
   window.addEventListener("mouseup", endDrag);
-  grid.addEventListener("touchstart", e => { const t = e.touches[0]; if (startDrag(t.clientX, t.clientY)) e.preventDefault(); }, { passive: false });
-  grid.addEventListener("touchmove", e => { if (dragging) { e.preventDefault(); const t = e.touches[0]; moveDrag(t.clientX, t.clientY); } }, { passive: false });
-  grid.addEventListener("touchend", endDrag);
+  // 폰: 달력이 화면 대부분이라 손가락을 움직이면 스크롤, 제자리에서 톡 치면 날짜 바꾸기
+  let touch0 = null;
+  grid.addEventListener("touchstart", e => {
+    const t = e.touches[0]; touch0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, cell: cellAt(t.clientX, t.clientY) } : null;
+  }, { passive: true });
+  grid.addEventListener("touchmove", e => {
+    if (!touch0) return; const t = e.touches[0];
+    if (Math.abs(t.clientX - touch0.x) > 10 || Math.abs(t.clientY - touch0.y) > 10) touch0 = null; // 스크롤로 판단
+  }, { passive: true });
+  grid.addEventListener("touchend", e => {
+    if (!touch0 || !touch0.cell) return;
+    e.preventDefault(); // 뒤따르는 가짜 마우스 클릭으로 두 번 바뀌는 것 막기
+    const k = touch0.cell.dataset.k; touch0 = null;
+    dragMode = nextState(me.dates[k]); setCell(k); saveMe(); renderMe();
+  }, { passive: false });
 
   $("mePrev").onclick = () => { if (--meM < 0) { meM = 11; meY--; } renderMe(); };
   $("meNext").onclick = () => { if (++meM > 11) { meM = 0; meY++; } renderMe(); };
