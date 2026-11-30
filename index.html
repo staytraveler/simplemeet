@@ -186,6 +186,7 @@
       <div class="row" style="margin-top:10px">
         <button class="btn primary" id="copyLink">🔗 링크 복사</button>
         <span class="hint" id="rInfo" style="margin:0"></span>
+        <button class="btn ghost" id="resetLink" style="margin-left:auto">초기화</button>
       </div>
     </div>
 
@@ -287,10 +288,9 @@
   // 멤버: 링크 주소의 ?from=…&to=…&t=… 로 받은 기간
   const qs = new URLSearchParams(location.search);
   const RANGE = makeRange(qs.get("from"), qs.get("to"), qs.get("t"));
-  // 대표: 링크 카드에 정한 기간. 저장하지 않음 (멤버 코드에 이미 기간 안의 날짜만 들어 있어서 취합에는 필요 없음)
-  // 링크로 들어왔으면 그 기간으로 미리 채움
+  // 대표: 링크 카드에 정한 기간. 참여자처럼 브라우저에 저장해두고, '초기화'로 비움
+  const LS_RANGE = "moim.range";
   let hostRange = RANGE;
-  localStorage.removeItem("moim.range"); // 예전 버전이 저장해둔 값 정리
 
   // ---------- 달력 공통 ----------
   // range 밖의 날짜는 지난 날짜처럼 회색으로 막음
@@ -482,8 +482,15 @@
   confirmTap($("clearAll"), "정말 비울까요? 한 번 더 누르기", () => { members = {}; saveHost(); renderHost(); toast("모은 일정을 모두 비웠어요"); });
 
   // ---------- 링크 만들기 (대표) ----------
-  if (hostRange) { $("rTitle").value = hostRange.title; $("rFrom").value = hostRange.from; $("rTo").value = hostRange.to; }
+  // 저장해둔 입력값을 다시 채움 (없고 링크로 들어왔으면 링크의 기간으로)
+  const savedForm = load(LS_RANGE, null) || (RANGE ? { title: RANGE.title, from: RANGE.from, to: RANGE.to } : null);
+  if (savedForm) { $("rTitle").value = savedForm.title || ""; $("rFrom").value = savedForm.from || ""; $("rTo").value = savedForm.to || ""; }
   $("rFrom").min = $("rTo").min = todayKey;
+  { const r = readHostRange(); hostRange = r.ok ? r.range : null; if (hostRange) $("rInfo").textContent = `${fmt(hostRange.from)} ~ ${fmt(hostRange.to)}`; }
+  const saveForm = () => {
+    const f = { title: $("rTitle").value, from: $("rFrom").value, to: $("rTo").value };
+    if (f.title || f.from || f.to) localStorage.setItem(LS_RANGE, JSON.stringify(f)); else localStorage.removeItem(LS_RANGE);
+  };
   function readHostRange() {
     const from = $("rFrom").value, to = $("rTo").value;
     if (!from && !to) return { ok: true, range: null };
@@ -493,6 +500,7 @@
     return { ok: true, range: makeRange(from, to, $("rTitle").value) };
   }
   function onRangeInput() {
+    saveForm();
     const r = readHostRange();
     $("rInfo").textContent = r.ok ? (r.range ? `${fmt(r.range.from)} ~ ${fmt(r.range.to)}` : "기간 없이 공유하면 아무 날짜나 고를 수 있어요") : r.msg;
     $("rInfo").style.color = r.ok ? "" : "var(--danger)";
@@ -512,6 +520,16 @@
     const when = r.range ? `${fmt(r.range.from)} ~ ${fmt(r.range.to)} 중에 ` : "";
     copyText(`📅 ${title} 날짜 정해요!\n${when}되는 날 체크하고 코드를 여기 올려주세요 👇\n${u.toString()}`, "링크를 복사했어요. 단톡방에 붙여넣으세요!");
   };
+
+  confirmTap($("resetLink"), "한 번 더 누르면 초기화", () => {
+    ["rTitle", "rFrom", "rTo"].forEach(id => $(id).value = "");
+    $("rTo").min = todayKey;
+    localStorage.removeItem(LS_RANGE);
+    hostRange = null; $("rInfo").textContent = "";
+    hY = today.getFullYear(); hM = today.getMonth();
+    renderRank(); renderHeat();
+    toast("모임 이름과 기간을 비웠어요");
+  });
 
   let hY = today.getFullYear(), hM = today.getMonth(), showN = 7, selKey = null, minTouched = false;
   if (hostRange && hostRange.from > todayKey) [hY, hM] = ymOf(hostRange.from);
