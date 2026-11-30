@@ -31,7 +31,7 @@
   .btn { border: 1px solid var(--line); background: var(--card); padding: 9px 14px; border-radius: 10px; font-size: 14px; cursor: pointer; font-weight: 600; color: var(--text); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn.ghost { border-color: transparent; color: var(--muted); }
-  .btn:disabled { opacity: .5; cursor: default; }
+  .btn:disabled { opacity: .35; cursor: default; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .cal-head strong { font-size: 16px; }
@@ -48,6 +48,10 @@
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
   .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid var(--line); }
   .send-hint { font-size: 13px; font-weight: 600; color: var(--accent); background: #e8edfb; padding: 7px 12px; border-radius: 8px; }
+  .range-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .range-row input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; font-family: inherit; }
+  .range-banner { background: #fff7e0; border: 1px solid #f0d58a; color: #7a5a00; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600; margin-bottom: 12px; line-height: 1.5; }
+  .range-banner b { color: #1d2330; }
   .name-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
   .name-row label { font-weight: 700; font-size: 15px; white-space: nowrap; }
   .name-row input { flex: 1; min-width: 0; }
@@ -141,6 +145,7 @@
   <!-- ========== 내 일정 ========== -->
   <section id="tab-me">
     <div class="card">
+      <div class="range-banner hidden" id="rangeBanner"></div>
       <div class="name-row">
         <label for="myName">이름</label>
         <input type="text" id="myName" placeholder="예: 용현" maxlength="20" />
@@ -172,21 +177,34 @@
   <!-- ========== 취합 ========== -->
   <section id="tab-host" class="hidden">
     <div class="card">
-      <h2>1. 멤버 일정 모으기</h2>
+      <h2>1. 링크 만들어 공유하기</h2>
+      <p class="hint">모임 이름과 기간을 정해서 링크를 단톡방에 올리면, 멤버들은 그 기간 안에서만 날짜를 골라요.</p>
+      <input type="text" id="rTitle" placeholder="모임 이름 (예: 모임)" maxlength="30" />
+      <div class="range-row">
+        <input type="date" id="rFrom" /> <span>~</span> <input type="date" id="rTo" />
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="copyLink">🔗 링크 복사</button>
+        <span class="hint" id="rInfo" style="margin:0"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. 멤버 일정 모으기</h2>
       <p class="hint">카톡에서 받은 코드를 복사해서 아래 칸에 붙여넣으세요. 여러 명 것을 한꺼번에 붙여넣어도 되고, 같은 이름은 최신 것으로 덮어써요.</p>
       <textarea id="pasteIn" placeholder="[용현] 모임 가능일 코드&#10;MOIM:..."></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" id="pasteBtn">코드 추가</button></div>
     </div>
 
     <div class="card">
-      <h2>2. 참여자 <span id="pCount" style="color:var(--muted);font-weight:500"></span></h2>
+      <h2>3. 참여자 <span id="pCount" style="color:var(--muted);font-weight:500"></span></h2>
       <div class="people" id="people"></div>
       <p class="hint" id="noPeople" style="margin:0">아직 아무도 없어요.</p>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="clearAll">전체 비우기</button></div>
     </div>
 
     <div class="card" id="resultCard">
-      <h2>3. 추천 날짜</h2>
+      <h2>4. 추천 날짜</h2>
       <p class="hint">가능한 사람이 많은 날 순서예요. 같으면 불가가 적은 날이 위로 와요. 미정인 사람에게는 따로 물어보세요.</p>
       <div class="filters">
         <label>최소 인원 <select id="minPeople"></select></label>
@@ -199,7 +217,7 @@
     </div>
 
     <div class="card">
-      <h2>4. 달력으로 보기</h2>
+      <h2>5. 달력으로 보기</h2>
       <p class="hint">점 하나가 한 사람이에요. 날짜를 누르면 누가 되는지 보여요.</p>
       <div class="hlegend">
         <span><i class="dot yes"></i>가능</span>
@@ -217,7 +235,7 @@
     </div>
 
     <div class="card">
-      <h2>5. 결과 공유</h2>
+      <h2>6. 결과 공유</h2>
       <p class="hint">추천 날짜 상위 5개를 단톡방에 붙여넣기 좋게 복사해요.</p>
       <div class="row" style="justify-content:space-between">
         <button class="btn primary" id="copyResult">📋 결과 텍스트 복사</button>
@@ -258,8 +276,24 @@
     if (b.dataset.tab === "host") renderHost();
   });
 
+  // ---------- 기간 (링크로 받은 범위 / 대표가 정한 범위) ----------
+  const isDay = s => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(parseKey(s));
+  function makeRange(from, to, title) {
+    if (!isDay(from) || !isDay(to) || from > to) return null;
+    return { from, to, title: (title || "").trim().slice(0, 30) };
+  }
+  const inRange = (k, r) => !r || (k >= r.from && k <= r.to);
+  const ymOf = k => { const d = parseKey(k); return [d.getFullYear(), d.getMonth()]; };
+  // 멤버: 링크 주소의 ?from=…&to=…&t=… 로 받은 기간
+  const qs = new URLSearchParams(location.search);
+  const RANGE = makeRange(qs.get("from"), qs.get("to"), qs.get("t"));
+  // 대표: 직접 정한 기간 (없으면 링크로 들어온 기간을 그대로 씀)
+  const LS_RANGE = "moim.range";
+  let hostRange = (() => { const r = load(LS_RANGE, null); return r ? makeRange(r.from, r.to, r.title) : RANGE; })();
+
   // ---------- 달력 공통 ----------
-  function buildMonth(gridEl, y, m, cellFn) {
+  // range 밖의 날짜는 지난 날짜처럼 회색으로 막음
+  function buildMonth(gridEl, y, m, cellFn, range) {
     gridEl.innerHTML = "";
     DOW.forEach((d, i) => { const e = document.createElement("div"); e.className = "dow" + (i===0?" sun":i===6?" sat":""); e.textContent = d; gridEl.appendChild(e); });
     const first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate();
@@ -267,7 +301,7 @@
     for (let d = 1; d <= last; d++) {
       const k = key(y, m, d), e = document.createElement("div");
       e.className = "day"; e.dataset.k = k;
-      if (k < todayKey) e.classList.add("past");
+      if (k < todayKey || !inRange(k, range)) e.classList.add("past");
       if (k === todayKey) e.classList.add("today");
       cellFn(e, k, d);
       gridEl.appendChild(e);
@@ -276,6 +310,17 @@
 
   // ---------- 내 일정 ----------
   let meY = today.getFullYear(), meM = today.getMonth(), dragging = false;
+  if (RANGE && RANGE.from > todayKey) [meY, meM] = ymOf(RANGE.from);
+  if (RANGE) {
+    const b = $("rangeBanner"); b.classList.remove("hidden");
+    b.innerHTML = `📌 <b></b><br><span></span> 중에 골라주세요`;
+    b.querySelector("b").textContent = RANGE.title || "모임 날짜 정해요";
+    b.querySelector("span").textContent = `${fmt(RANGE.from)} ~ ${fmt(RANGE.to)}`;
+  }
+  // 달 이동 범위: 이번 달(또는 기간 시작 달) ~ 기간 끝 달
+  const meMin = RANGE && RANGE.from > todayKey ? ymOf(RANGE.from) : [today.getFullYear(), today.getMonth()];
+  const meMax = RANGE ? ymOf(RANGE.to) : null;
+  const ymNum = ([y, m]) => y * 12 + m;
   $("myName").value = me.name;
   // 이름은 '저장'(또는 Enter)을 눌러야 확정. 저장 상태를 바로 아래에 보여줌
   const nameDirty = () => $("myName").value.trim() !== me.name;
@@ -323,9 +368,12 @@
     buildMonth($("meGrid"), meY, meM, (e, k, d) => {
       e.textContent = d;
       const v = me.dates[k];
-      if (v) { e.classList.add(v); const s = document.createElement("span"); s.className = "sub"; s.textContent = LABEL[v]; e.appendChild(s); }
-    });
-    const vals = Object.entries(me.dates).filter(([k]) => k >= todayKey);
+      if (v && !e.classList.contains("past")) { e.classList.add(v); const s = document.createElement("span"); s.className = "sub"; s.textContent = LABEL[v]; e.appendChild(s); }
+    }, RANGE);
+    const cur = ymNum([meY, meM]);
+    $("mePrev").disabled = cur <= ymNum(meMin);
+    $("meNext").disabled = !!meMax && cur >= ymNum(meMax);
+    const vals = Object.entries(me.dates).filter(([k]) => k >= todayKey && inRange(k, RANGE));
     const cnt = t => vals.filter(([,v]) => v === t).length;
     $("meSummary").textContent = `선택: 가능 ${cnt("yes")}일 · 불가 ${cnt("no")}일 (나머지는 미정)`;
   }
@@ -366,13 +414,13 @@
     dragMode = nextState(me.dates[k]); setCell(k); saveMe(); renderMe();
   }, { passive: false });
 
-  $("mePrev").onclick = () => { if (--meM < 0) { meM = 11; meY--; } renderMe(); };
-  $("meNext").onclick = () => { if (++meM > 11) { meM = 0; meY++; } renderMe(); };
+  $("mePrev").onclick = () => { if (ymNum([meY, meM]) <= ymNum(meMin)) return; if (--meM < 0) { meM = 11; meY--; } renderMe(); };
+  $("meNext").onclick = () => { if (meMax && ymNum([meY, meM]) >= ymNum(meMax)) return; if (++meM > 11) { meM = 0; meY++; } renderMe(); };
   confirmTap($("resetMe"), "정말 지울까요? 한 번 더 누르기", () => { me.dates = {}; saveMe(); renderMe(); toast("선택한 날짜를 모두 지웠어요"); });
 
   function exportObj() {
     const dates = {};
-    Object.keys(me.dates).filter(k => k >= todayKey).sort().forEach(k => dates[k] = me.dates[k]);
+    Object.keys(me.dates).filter(k => k >= todayKey && inRange(k, RANGE)).sort().forEach(k => dates[k] = me.dates[k]);
     return { app: APP, version: VER, name: me.name, exportedAt: new Date().toISOString(), dates };
   }
   function validateMe() {
@@ -391,7 +439,7 @@
     catch { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
     toast(msg);
   }
-  const codeText = () => `[${me.name}] 모임 가능일 코드\n${toCode(exportObj())}`;
+  const codeText = () => `[${me.name}] ${RANGE && RANGE.title ? RANGE.title : "모임"} 가능일 코드\n${toCode(exportObj())}`;
 
   $("copyBtn").onclick = () => { if (validateMe()) copyText(codeText(), "코드를 복사했어요. 단톡방에 붙여넣어 주세요!"); };
 
@@ -432,7 +480,41 @@
   $("pasteBtn").onclick = () => { const t = $("pasteIn").value; if (!t.trim()) return toast("붙여넣은 내용이 없어요"); const r = ingestText(t); if (r.ok) $("pasteIn").value = ""; afterIngest(r); };
   confirmTap($("clearAll"), "정말 비울까요? 한 번 더 누르기", () => { members = {}; saveHost(); renderHost(); toast("모은 일정을 모두 비웠어요"); });
 
+  // ---------- 링크 만들기 (대표) ----------
+  if (hostRange) { $("rTitle").value = hostRange.title; $("rFrom").value = hostRange.from; $("rTo").value = hostRange.to; }
+  $("rFrom").min = $("rTo").min = todayKey;
+  function readHostRange() {
+    const from = $("rFrom").value, to = $("rTo").value;
+    if (!from && !to) return { ok: true, range: null };
+    if (!from || !to) return { ok: false, msg: "시작일과 종료일을 둘 다 골라주세요" };
+    if (from > to) return { ok: false, msg: "종료일이 시작일보다 빨라요" };
+    if (to < todayKey) return { ok: false, msg: "이미 지난 기간이에요" };
+    return { ok: true, range: makeRange(from, to, $("rTitle").value) };
+  }
+  function onRangeInput() {
+    const r = readHostRange();
+    $("rInfo").textContent = r.ok ? (r.range ? `${fmt(r.range.from)} ~ ${fmt(r.range.to)}` : "기간 없이 공유하면 아무 날짜나 고를 수 있어요") : r.msg;
+    $("rInfo").style.color = r.ok ? "" : "var(--danger)";
+    if (!r.ok) return;
+    hostRange = r.range;
+    if (hostRange) localStorage.setItem(LS_RANGE, JSON.stringify(hostRange)); else localStorage.removeItem(LS_RANGE);
+    if (hostRange) [hY, hM] = ymOf(hostRange.from > todayKey ? hostRange.from : todayKey);
+    renderRank(); renderHeat();
+  }
+  ["rTitle", "rFrom", "rTo"].forEach(id => $(id).addEventListener("input", onRangeInput));
+  // 종료일 달력이 시작일부터 열리게
+  $("rFrom").addEventListener("change", () => { $("rTo").min = $("rFrom").value || todayKey; });
+  $("copyLink").onclick = () => {
+    const r = readHostRange(); if (!r.ok) return toast(r.msg);
+    const u = new URL(location.pathname, location.origin);
+    if (r.range) { u.searchParams.set("from", r.range.from); u.searchParams.set("to", r.range.to); if (r.range.title) u.searchParams.set("t", r.range.title); }
+    const title = r.range && r.range.title ? r.range.title : "모임";
+    const when = r.range ? `${fmt(r.range.from)} ~ ${fmt(r.range.to)} 중에 ` : "";
+    copyText(`📅 ${title} 날짜 정해요!\n${when}되는 날 체크하고 코드를 여기 올려주세요 👇\n${u.toString()}`, "링크를 복사했어요. 단톡방에 붙여넣으세요!");
+  };
+
   let hY = today.getFullYear(), hM = today.getMonth(), showN = 7, selKey = null, minTouched = false;
+  if (hostRange && hostRange.from > todayKey) [hY, hM] = ymOf(hostRange.from);
   $("minPeople").addEventListener("change", () => { minTouched = true; });
   $("hPrev").onclick = () => { if (--hM < 0) { hM = 11; hY--; } renderHeat(); };
   $("hNext").onclick = () => { if (++hM > 11) { hM = 0; hY++; } renderHeat(); };
@@ -442,8 +524,8 @@
   function stats() {
     const names = Object.keys(members).sort((a,b) => a.localeCompare(b, "ko"));
     const all = new Set();
-    // 한 명이라도 가능한 날만 후보
-    names.forEach(n => Object.entries(members[n].dates).forEach(([k, v]) => k >= todayKey && v === "yes" && all.add(k)));
+    // 한 명이라도 가능한 날만 후보 (대표가 기간을 정했으면 그 안에서만)
+    names.forEach(n => Object.entries(members[n].dates).forEach(([k, v]) => k >= todayKey && v === "yes" && inRange(k, hostRange) && all.add(k)));
     return { names, list: [...all].sort().map(k => {
       const yes = [], tbd = [], no = [];
       names.forEach(n => { const v = members[n].dates[k]; (v === "yes" ? yes : v === "no" ? no : tbd).push(n); });
@@ -525,7 +607,7 @@
       }
       if (k === selKey) e.classList.add("sel");
       e.onclick = () => { if (e.classList.contains("past")) return; selKey = k; renderHeat(); showDetail(map[k], names); };
-    });
+    }, hostRange);
   }
   function showDetail(s, names) {
     const d = $("hDetail"); d.classList.remove("hidden"); d.innerHTML = "";
