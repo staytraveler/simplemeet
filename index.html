@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>모임 날짜 잡기</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec;
+    --yes: #2e9e5b; --yes-bg: #dff3e6; --maybe: #d39a10; --maybe-bg: #fdf1d3;
+    --accent: #3d63dd; --danger: #d04545;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+  h1 { font-size: 18px; margin: 0; }
+  .tabs { display: flex; gap: 4px; }
+  .tab { border: none; background: none; padding: 8px 12px; font-size: 14px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 600; }
+  .tab.active { background: #e8edfb; color: var(--accent); }
+  main { padding: 20px 0 60px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; line-height: 1.5; }
+  input[type=text], textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; font-family: inherit; }
+  textarea { min-height: 90px; font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
+  .btn { border: 1px solid var(--line); background: var(--card); padding: 9px 14px; border-radius: 10px; font-size: 14px; cursor: pointer; font-weight: 600; color: var(--text); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.ghost { border-color: transparent; color: var(--muted); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .cal-head strong { font-size: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .dow { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0; }
+  .dow.sun { color: var(--danger); } .dow.sat { color: var(--accent); }
+  .day { aspect-ratio: 1 / 1; border-radius: 10px; border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; user-select: none; font-size: 15px; position: relative; padding: 2px; }
+  .day.empty { border: none; background: none; cursor: default; }
+  .day.past { color: #c3c7d0; cursor: default; background: #fafbfc; }
+  .day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+  .day.yes { background: var(--yes-bg); border-color: var(--yes); color: var(--yes); font-weight: 700; }
+  .day.maybe { background: var(--maybe-bg); border-color: var(--maybe); color: #9a6f00; font-weight: 700; }
+  .day .sub { font-size: 10px; margin-top: 2px; font-weight: 600; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid var(--line); }
+  .steps { display: flex; align-items: center; gap: 6px; margin: 10px 0 12px; flex-wrap: wrap; }
+  .steps i { color: var(--muted); font-style: normal; }
+  .st { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 8px; border: 1px solid; }
+  .st b { font-size: 11px; font-weight: 600; opacity: .75; }
+  .st.yes { background: var(--yes-bg); border-color: var(--yes); color: var(--yes); }
+  .st.maybe { background: var(--maybe-bg); border-color: var(--maybe); color: #9a6f00; }
+  .st.no { background: #fbe4e4; border-color: var(--danger); color: var(--danger); }
+  .st.clr { background: var(--card); border-color: var(--line); color: var(--muted); }
+  .mode { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .mode button { border: none; background: var(--card); padding: 8px 12px; font-size: 13px; cursor: pointer; font-weight: 600; color: var(--muted); }
+  .mode button.on.y { background: var(--yes); color: #fff; }
+  .mode button.on.m { background: var(--maybe); color: #fff; }
+  .mode button.on.x { background: var(--danger); color: #fff; }
+  .mode button.on.n { background: #888; color: #fff; }
+  .day.no { background: #fbe4e4; border-color: var(--danger); color: var(--danger); font-weight: 700; }
+  .summary { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .people { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: #eef1f6; border-radius: 999px; padding: 6px 8px 6px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .chip button { border: none; background: #d8dce5; border-radius: 50%; width: 20px; height: 20px; cursor: pointer; font-size: 12px; line-height: 20px; padding: 0; }
+  .heat .day { cursor: pointer; }
+  .heat .day .cnt { font-size: 10px; font-weight: 700; }
+  .heat .day.sel { box-shadow: 0 0 0 2px var(--text); }
+  .heat .day.full { background: var(--yes); border-color: var(--yes); color: #fff; }
+  .heat .day.full .dot { box-shadow: 0 0 0 1.5px #fff; }
+  .heat .day.full .dot.yes { background: #fff; }
+  .dots { display: flex; gap: 3px; margin-top: 4px; flex-wrap: wrap; justify-content: center; max-width: 90%; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+  .dot.yes { background: var(--yes); } .dot.maybe { background: var(--maybe); } .dot.no { background: #e3a0a0; }
+  .hlegend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: -4px 0 12px; align-items: center; }
+  .hlegend .dot { margin-right: 4px; vertical-align: 0; }
+  .detail .dh { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+  .detail .dh span { font-weight: 600; font-size: 13px; color: var(--muted); margin-left: 6px; }
+  .detail .drow { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  .detail .lab { font-size: 12px; font-weight: 700; width: 44px; flex-shrink: 0; }
+  .detail .nm { font-size: 13px; padding: 3px 10px; border-radius: 999px; font-weight: 600; }
+  .lab.yes { color: var(--yes); } .nm.yes { background: var(--yes-bg); color: var(--yes); }
+  .lab.maybe { color: #9a6f00; } .nm.maybe { background: var(--maybe-bg); color: #9a6f00; }
+  .lab.no { color: var(--danger); } .nm.no { background: #fbe4e4; color: var(--danger); }
+  .rank { list-style: none; padding: 0; margin: 0; }
+  .rank li { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+  .rank .r1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .rank .date { font-weight: 700; font-size: 15px; }
+  .badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .badge.full { background: var(--yes); color: #fff; }
+  .badge.part { background: #e8edfb; color: var(--accent); }
+  .who { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.6; }
+  .who b { color: var(--text); font-weight: 600; }
+  .bar { height: 6px; background: #eef1f6; border-radius: 4px; overflow: hidden; margin-top: 8px; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 22px; text-align: center; color: var(--muted); font-size: 14px; cursor: pointer; }
+  .drop.over { border-color: var(--accent); background: #f1f4fd; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: .95; }
+  .hidden { display: none !important; }
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 13px; margin-bottom: 12px; }
+  .filters label { display: inline-flex; gap: 6px; align-items: center; }
+  select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; }
+  .detail { margin-top: 12px; font-size: 13px; background: #f8f9fb; border-radius: 10px; padding: 10px 12px; }
+  @media (max-width: 480px) { .day { font-size: 13px; border-radius: 8px; } .tab { padding: 8px 8px; } h1 { font-size: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <h1>📅 모임 날짜 잡기</h1>
+    <nav class="tabs">
+      <button class="tab active" data-tab="me">내 일정</button>
+      <button class="tab" data-tab="host">취합(대표)</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ========== 내 일정 ========== -->
+  <section id="tab-me">
+    <div class="card">
+      <h2>1. 이름</h2>
+      <p class="hint">모임에서 부르는 이름으로 적어주세요.</p>
+      <input type="text" id="myName" placeholder="예: 민수" maxlength="20" />
+    </div>
+
+    <div class="card">
+      <h2>2. 가능한 날짜 고르기</h2>
+      <div class="steps">
+        <span class="st yes"><b>1클릭</b>가능</span><i>›</i>
+        <span class="st maybe"><b>2클릭</b>애매</span><i>›</i>
+        <span class="st no"><b>3클릭</b>불가능</span><i>›</i>
+        <span class="st clr"><b>4클릭</b>지우기</span>
+      </div>
+      <div class="cal-head">
+        <button class="btn" id="mePrev">‹</button>
+        <strong id="meTitle"></strong>
+        <button class="btn" id="meNext">›</button>
+      </div>
+      <div class="grid" id="meGrid"></div>
+      <div class="summary" id="meSummary"></div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="resetMe">전체 초기화</button></div>
+    </div>
+
+    <div class="card">
+      <h2>3. 내보내기</h2>
+      <p class="hint">파일로 저장해서 카톡방에 올리거나, <b>코드 복사</b> 후 카톡에 그대로 붙여넣어도 돼요. 대표가 둘 다 받을 수 있어요.</p>
+      <div class="row">
+        <button class="btn primary" id="dlBtn">📁 파일로 저장 (.json)</button>
+        <button class="btn" id="copyBtn">📋 코드 복사</button>
+        <button class="btn" id="shareBtn">📤 공유</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 취합 ========== -->
+  <section id="tab-host" class="hidden">
+    <div class="card">
+      <h2>1. 멤버 일정 모으기</h2>
+      <p class="hint">카톡에서 받은 .json 파일들을 한꺼번에 올리거나, 복사한 코드를 아래 칸에 붙여넣으세요. (여러 개 한꺼번에 붙여넣어도 됨) 같은 이름은 최신 것으로 덮어써요.</p>
+      <div class="drop" id="drop">여기를 눌러 파일 선택 또는 파일을 끌어다 놓기
+        <input type="file" id="fileIn" accept=".json,application/json,text/plain" multiple class="hidden" />
+      </div>
+      <div style="margin-top:12px">
+        <textarea id="pasteIn" placeholder='카톡에서 복사한 코드 붙여넣기 (MOIM:... 또는 {"app":"moim-picker",...})'></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn" id="pasteBtn">붙여넣은 코드 추가</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. 참여자 <span id="pCount" style="color:var(--muted);font-weight:500"></span></h2>
+      <div class="people" id="people"></div>
+      <p class="hint" id="noPeople" style="margin:0">아직 아무도 없어요.</p>
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="clearAll">전체 비우기</button></div>
+    </div>
+
+    <div class="card" id="resultCard">
+      <h2>3. 추천 날짜</h2>
+      <p class="hint">전원 가능한 날 → 많이 되는 날 순. 누가 파토 나면 바로 아래 후보로 갈아타세요.</p>
+      <div class="filters">
+        <label><input type="checkbox" id="countMaybe" checked /> '애매'도 후보로 치기</label>
+        <label>최소 인원 <select id="minPeople"></select></label>
+        <label>요일 <select id="dowFilter">
+          <option value="all">전체</option><option value="weekend">주말만</option><option value="weekday">평일만</option>
+        </select></label>
+      </div>
+      <ul class="rank" id="rank"></ul>
+      <button class="btn ghost hidden" id="moreBtn">더 보기</button>
+    </div>
+
+    <div class="card">
+      <h2>4. 달력으로 보기</h2>
+      <p class="hint">점 하나가 한 사람이에요. 날짜를 누르면 누가 되는지 보여요.</p>
+      <div class="hlegend">
+        <span><i class="dot yes"></i>가능</span>
+        <span><i class="dot maybe"></i>애매</span>
+        <span><i class="dot no"></i>불가</span>
+        <span><i class="sw" style="background:var(--yes);border-color:var(--yes)"></i>전원 가능</span>
+      </div>
+      <div class="cal-head">
+        <button class="btn" id="hPrev">‹</button>
+        <strong id="hTitle"></strong>
+        <button class="btn" id="hNext">›</button>
+      </div>
+      <div class="grid heat" id="hGrid"></div>
+      <div class="detail hidden" id="hDetail"></div>
+    </div>
+
+    <div class="card">
+      <h2>5. 결과 공유</h2>
+      <p class="hint">추천 날짜 상위 몇 개를 카톡에 붙여넣기 좋은 글로 복사해요.</p>
+      <button class="btn primary" id="copyResult">📋 결과 텍스트 복사</button>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const APP = "moim-picker", VER = 1, PREFIX = "MOIM:";
+  const DOW = ["일","월","화","수","목","금","토"];
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, "0");
+  const key = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const todayKey = key(today.getFullYear(), today.getMonth(), today.getDate());
+  const parseKey = k => { const [y,m,d] = k.split("-").map(Number); return new Date(y, m-1, d); };
+  const fmt = k => { const d = parseKey(k); return `${d.getMonth()+1}/${d.getDate()} (${DOW[d.getDay()]})`; };
+
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 1800); }
+
+  // ---------- 저장 ----------
+  const LS_ME = "moim.me", LS_HOST = "moim.host";
+  const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
+  const me = load(LS_ME, { name: "", dates: {} });
+  let members = load(LS_HOST, {}); // name -> {name, dates}
+  const saveMe = () => localStorage.setItem(LS_ME, JSON.stringify(me));
+  const saveHost = () => localStorage.setItem(LS_HOST, JSON.stringify(members));
+
+  // ---------- 탭 ----------
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === b));
+    $("tab-me").classList.toggle("hidden", b.dataset.tab !== "me");
+    $("tab-host").classList.toggle("hidden", b.dataset.tab !== "host");
+    if (b.dataset.tab === "host") renderHost();
+  });
+
+  // ---------- 달력 공통 ----------
+  function buildMonth(gridEl, y, m, cellFn) {
+    gridEl.innerHTML = "";
+    DOW.forEach((d, i) => { const e = document.createElement("div"); e.className = "dow" + (i===0?" sun":i===6?" sat":""); e.textContent = d; gridEl.appendChild(e); });
+    const first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate();
+    for (let i = 0; i < first; i++) { const e = document.createElement("div"); e.className = "day empty"; gridEl.appendChild(e); }
+    for (let d = 1; d <= last; d++) {
+      const k = key(y, m, d), e = document.createElement("div");
+      e.className = "day"; e.dataset.k = k;
+      if (k < todayKey) e.classList.add("past");
+      if (k === todayKey) e.classList.add("today");
+      cellFn(e, k, d);
+      gridEl.appendChild(e);
+    }
+  }
+
+  // ---------- 내 일정 ----------
+  let meY = today.getFullYear(), meM = today.getMonth(), dragging = false;
+  $("myName").value = me.name;
+  $("myName").oninput = e => { me.name = e.target.value.trim(); saveMe(); };
+
+  // 누를 때마다: 없음 → 가능 → 애매 → 불가능 → 없음
+  const NEXT = { yes: "maybe", maybe: "no", no: "clear" };
+  const nextState = cur => cur ? NEXT[cur] : "yes";
+  const LABEL = { yes: "가능", maybe: "애매", no: "불가" };
+
+  // confirm()은 카톡 인앱 브라우저 등에서 막혀 바로 false가 나와서, "한 번 더 누르기" 방식으로 확인
+  function confirmTap(btn, label, action) {
+    const orig = btn.textContent;
+    btn.onclick = () => {
+      if (btn.dataset.armed) {
+        clearTimeout(btn._t); delete btn.dataset.armed;
+        btn.textContent = orig; btn.style.color = "";
+        action();
+      } else {
+        btn.dataset.armed = "1"; btn.textContent = label; btn.style.color = "var(--danger)";
+        btn._t = setTimeout(() => { delete btn.dataset.armed; btn.textContent = orig; btn.style.color = ""; }, 3000);
+      }
+    };
+  }
+  function renderMe() {
+    $("meTitle").textContent = `${meY}년 ${meM + 1}월`;
+    buildMonth($("meGrid"), meY, meM, (e, k, d) => {
+      e.textContent = d;
+      const v = me.dates[k];
+      if (v) { e.classList.add(v); const s = document.createElement("span"); s.className = "sub"; s.textContent = LABEL[v]; e.appendChild(s); }
+    });
+    const vals = Object.entries(me.dates).filter(([k]) => k >= todayKey);
+    const cnt = t => vals.filter(([,v]) => v === t).length;
+    $("meSummary").textContent = `선택: 가능 ${cnt("yes")}일 · 애매 ${cnt("maybe")}일 · 불가능 ${cnt("no")}일`;
+  }
+  // 클릭 + 드래그로 칠하기 (마우스/터치)
+  const grid = $("meGrid");
+  let dragSet = new Set();
+  function cellAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest && el.closest("#meGrid .day:not(.empty):not(.past)"); }
+  function startDrag(x, y) {
+    const c = cellAt(x, y); if (!c) return false;
+    dragging = true; dragSet = new Set([c.dataset.k]);
+    // 시작 셀은 다음 상태로 바꾸고, 끌고 지나가는 셀들도 같은 상태로 칠함
+    dragMode = nextState(me.dates[c.dataset.k]);
+    setCell(c.dataset.k); renderMe(); return true;
+  }
+  let dragMode = "yes";
+  function setCell(k) { if (dragMode === "clear") delete me.dates[k]; else me.dates[k] = dragMode; }
+  function moveDrag(x, y) {
+    if (!dragging) return; const c = cellAt(x, y);
+    if (c && !dragSet.has(c.dataset.k)) { dragSet.add(c.dataset.k); setCell(c.dataset.k); renderMe(); }
+  }
+  function endDrag() { if (dragging) { dragging = false; saveMe(); } }
+  grid.addEventListener("mousedown", e => { if (startDrag(e.clientX, e.clientY)) e.preventDefault(); });
+  window.addEventListener("mousemove", e => moveDrag(e.clientX, e.clientY));
+  window.addEventListener("mouseup", endDrag);
+  grid.addEventListener("touchstart", e => { const t = e.touches[0]; if (startDrag(t.clientX, t.clientY)) e.preventDefault(); }, { passive: false });
+  grid.addEventListener("touchmove", e => { if (dragging) { e.preventDefault(); const t = e.touches[0]; moveDrag(t.clientX, t.clientY); } }, { passive: false });
+  grid.addEventListener("touchend", endDrag);
+
+  $("mePrev").onclick = () => { if (--meM < 0) { meM = 11; meY--; } renderMe(); };
+  $("meNext").onclick = () => { if (++meM > 11) { meM = 0; meY++; } renderMe(); };
+  confirmTap($("resetMe"), "정말 지울까요? 한 번 더 누르기", () => { me.dates = {}; saveMe(); renderMe(); toast("선택한 날짜를 모두 지웠어요"); });
+
+  function exportObj() {
+    const dates = {};
+    Object.keys(me.dates).filter(k => k >= todayKey).sort().forEach(k => dates[k] = me.dates[k]);
+    return { app: APP, version: VER, name: me.name, exportedAt: new Date().toISOString(), dates };
+  }
+  function validateMe() {
+    if (!me.name) { toast("이름을 먼저 적어주세요"); $("myName").focus(); return false; }
+    if (!Object.keys(exportObj().dates).length) { toast("가능한 날짜를 하나 이상 골라주세요"); return false; }
+    return true;
+  }
+  // 짧은 코드: MOIM:<base64(utf8 json)>
+  const b64enc = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+  const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+  const toCode = o => PREFIX + b64enc(JSON.stringify(o));
+
+  $("dlBtn").onclick = () => {
+    if (!validateMe()) return;
+    const blob = new Blob([JSON.stringify(exportObj(), null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `모임일정_${me.name}.json`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast("파일을 저장했어요. 카톡방에 올려주세요!");
+  };
+  async function copyText(t, msg) {
+    try { await navigator.clipboard.writeText(t); }
+    catch { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+    toast(msg);
+  }
+  $("copyBtn").onclick = () => { if (validateMe()) copyText(`[${me.name}] 모임 가능일 코드\n${toCode(exportObj())}`, "복사됐어요. 카톡에 붙여넣으세요!"); };
+  if (navigator.share) {
+    $("shareBtn").onclick = async () => {
+      if (!validateMe()) return;
+      const obj = exportObj(), txt = JSON.stringify(obj, null, 2);
+      const file = new File([txt], `모임일정_${me.name}.json`, { type: "application/json" });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: "모임 가능일" });
+        else await navigator.share({ text: `[${me.name}] 모임 가능일 코드\n${toCode(obj)}` });
+      } catch {}
+    };
+  } else $("shareBtn").classList.add("hidden");
+
+  // ---------- 취합 ----------
+  function normalize(o) {
+    if (!o || o.app !== APP || typeof o.name !== "string" || !o.name.trim() || typeof o.dates !== "object") return null;
+    const dates = {};
+    for (const [k, v] of Object.entries(o.dates)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && (v === "yes" || v === "maybe" || v === "no")) dates[k] = v;
+    return { name: o.name.trim().slice(0, 20), dates, exportedAt: o.exportedAt || "" };
+  }
+  function addMember(o) {
+    const n = normalize(o); if (!n) return false;
+    const prev = members[n.name];
+    if (!prev || !prev.exportedAt || !n.exportedAt || n.exportedAt >= prev.exportedAt) members[n.name] = n;
+    return true;
+  }
+  function ingestText(text) {
+    let ok = 0, bad = 0;
+    // 1) MOIM: 코드들
+    const codes = text.match(/MOIM:[A-Za-z0-9+/=]+/g) || [];
+    codes.forEach(c => { try { addMember(JSON.parse(b64dec(c.slice(PREFIX.length)))) ? ok++ : bad++; } catch { bad++; } });
+    // 2) 생 JSON (객체 하나 / 배열 / 여러 개 이어붙인 것)
+    if (!codes.length) {
+      const t = text.trim();
+      try { const j = JSON.parse(t); (Array.isArray(j) ? j : [j]).forEach(x => addMember(x) ? ok++ : bad++); }
+      catch {
+        const blocks = t.match(/\{[^{}]*"dates"\s*:\s*\{[^{}]*\}[^{}]*\}/g) || [];
+        blocks.forEach(b => { try { addMember(JSON.parse(b)) ? ok++ : bad++; } catch { bad++; } });
+        if (!blocks.length && t) bad++;
+      }
+    }
+    return { ok, bad };
+  }
+  function afterIngest(r) {
+    saveHost(); renderHost();
+    toast(r.bad ? `${r.ok}명 추가, ${r.bad}개는 읽지 못했어요` : `${r.ok}명 추가했어요`);
+  }
+  async function readFiles(files) {
+    let ok = 0, bad = 0;
+    for (const f of files) { const r = ingestText(await f.text()); ok += r.ok; bad += r.bad; }
+    afterIngest({ ok, bad });
+  }
+  const drop = $("drop");
+  drop.onclick = e => { if (e.target !== $("fileIn")) $("fileIn").click(); };
+  $("fileIn").onchange = e => { readFiles([...e.target.files]); e.target.value = ""; };
+  ["dragenter","dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave","drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => readFiles([...e.dataTransfer.files]));
+  $("pasteBtn").onclick = () => { const t = $("pasteIn").value; if (!t.trim()) return toast("붙여넣은 내용이 없어요"); const r = ingestText(t); if (r.ok) $("pasteIn").value = ""; afterIngest(r); };
+  confirmTap($("clearAll"), "정말 비울까요? 한 번 더 누르기", () => { members = {}; saveHost(); renderHost(); toast("모은 일정을 모두 비웠어요"); });
+
+  let hY = today.getFullYear(), hM = today.getMonth(), showN = 7, selKey = null, minTouched = false;
+  $("minPeople").addEventListener("change", () => { minTouched = true; });
+  $("hPrev").onclick = () => { if (--hM < 0) { hM = 11; hY--; } renderHeat(); };
+  $("hNext").onclick = () => { if (++hM > 11) { hM = 0; hY++; } renderHeat(); };
+  ["countMaybe","minPeople","dowFilter"].forEach(id => $(id).onchange = () => { showN = 7; renderRank(); renderHeat(); });
+  $("moreBtn").onclick = () => { showN += 7; renderRank(); };
+
+  function stats() {
+    const names = Object.keys(members).sort((a,b) => a.localeCompare(b, "ko"));
+    const all = new Set();
+    names.forEach(n => Object.entries(members[n].dates).forEach(([k, v]) => k >= todayKey && v !== "no" && all.add(k)));
+    return { names, list: [...all].sort().map(k => {
+      const yes = [], maybe = [], no = [];
+      names.forEach(n => { const v = members[n].dates[k]; (v === "yes" ? yes : v === "maybe" ? maybe : no).push(n); });
+      return { k, yes, maybe, no };
+    }) };
+  }
+  function score(s) { return $("countMaybe").checked ? s.yes.length + s.maybe.length : s.yes.length; }
+
+  function renderHost() {
+    const names = Object.keys(members);
+    $("pCount").textContent = names.length ? `(${names.length}명)` : "";
+    $("noPeople").classList.toggle("hidden", names.length > 0);
+    const box = $("people"); box.innerHTML = "";
+    names.sort((a,b) => a.localeCompare(b, "ko")).forEach(n => {
+      const c = document.createElement("span"); c.className = "chip";
+      const cnt = Object.entries(members[n].dates).filter(([k, v]) => k >= todayKey && v !== "no").length;
+      c.innerHTML = `<span></span><span style="color:var(--muted)">${cnt}일</span><button title="빼기">✕</button>`;
+      c.firstChild.textContent = n;
+      c.querySelector("button").onclick = () => { delete members[n]; saveHost(); renderHost(); };
+      box.appendChild(c);
+    });
+    const sel = $("minPeople"), cur = +sel.value || 0;
+    sel.innerHTML = "";
+    for (let i = Math.max(names.length, 1); i >= 1; i--) { const o = document.createElement("option"); o.value = i; o.textContent = i === names.length ? `${i}명 (전원)` : `${i}명 이상`; sel.appendChild(o); }
+    // 사용자가 직접 바꾸기 전까지는 "전원-1명"을 기본으로 (한 명 파토 대비 후보까지 보이게)
+    sel.value = (minTouched && cur && cur <= names.length) ? cur : Math.max(1, names.length - 1);
+    renderRank(); renderHeat();
+  }
+
+  function filtered() {
+    const { names, list } = stats(), min = +$("minPeople").value || 1, f = $("dowFilter").value, cm = $("countMaybe").checked;
+    return { names, list: list.filter(s => {
+      const w = parseKey(s.k).getDay(), we = w === 0 || w === 6;
+      if (f === "weekend" && !we) return false;
+      if (f === "weekday" && we) return false;
+      return score(s) >= min;
+    }).sort((a, b) => score(b) - score(a) || b.yes.length - a.yes.length || a.k.localeCompare(b.k)), cm };
+  }
+
+  function renderRank() {
+    const ul = $("rank"); ul.innerHTML = "";
+    const { names, list } = filtered();
+    if (!names.length) { ul.innerHTML = `<li class="hint" style="margin:0">멤버 일정을 먼저 추가해주세요.</li>`; $("moreBtn").classList.add("hidden"); return; }
+    if (!list.length) { ul.innerHTML = `<li class="hint" style="margin:0">조건에 맞는 날짜가 없어요. 최소 인원을 낮춰보세요.</li>`; $("moreBtn").classList.add("hidden"); return; }
+    list.slice(0, showN).forEach((s, i) => {
+      const sc = score(s), full = sc === names.length;
+      const li = document.createElement("li");
+      const esc = a => a.map(x => x.replace(/[&<>]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;" }[c]))).join(", ");
+      li.innerHTML = `
+        <div class="r1"><span class="date">${i + 1}. ${fmt(s.k)}</span>
+          <span class="badge ${full ? "full" : "part"}">${full ? "전원 가능 🎉" : `${sc}/${names.length}명`}</span></div>
+        <div class="bar"><i style="width:${s.yes.length / names.length * 100}%;background:var(--yes)"></i><i style="width:${s.maybe.length / names.length * 100}%;background:var(--maybe)"></i></div>
+        <div class="who">
+          ${s.yes.length ? `✅ <b>${esc(s.yes)}</b>` : ""}
+          ${s.maybe.length ? `<br>🤔 애매: ${esc(s.maybe)}` : ""}
+          ${s.no.length ? `<br>❌ 불가: ${esc(s.no)}` : ""}
+        </div>`;
+      ul.appendChild(li);
+    });
+    $("moreBtn").classList.toggle("hidden", list.length <= showN);
+  }
+
+  function renderHeat() {
+    $("hTitle").textContent = `${hY}년 ${hM + 1}월`;
+    const { names, list } = stats(), map = Object.fromEntries(list.map(s => [s.k, s])), N = names.length;
+    buildMonth($("hGrid"), hY, hM, (e, k, d) => {
+      e.textContent = d;
+      const s = map[k];
+      if (s && N) {
+        const sc = score(s);
+        if (sc === N) e.classList.add("full");
+        else e.style.background = `rgba(46,158,91,${0.05 + (sc / N) * 0.25})`;
+        // 사람마다 점 하나 (가능 → 애매 → 불가 순)
+        const dots = document.createElement("span"); dots.className = "dots";
+        [["yes", s.yes], ["maybe", s.maybe], ["no", s.no]].forEach(([t, arr]) => arr.forEach(() => {
+          const i = document.createElement("i"); i.className = "dot " + t; dots.appendChild(i);
+        }));
+        e.appendChild(dots);
+      }
+      if (k === selKey) e.classList.add("sel");
+      e.onclick = () => { if (e.classList.contains("past")) return; selKey = k; renderHeat(); showDetail(map[k], names); };
+    });
+  }
+  function showDetail(s, names) {
+    const d = $("hDetail"); d.classList.remove("hidden"); d.innerHTML = "";
+    if (!names.length) { d.textContent = "멤버가 없어요."; return; }
+    s = s || { k: selKey, yes: [], maybe: [], no: names };
+    const sc = score(s);
+    const h = document.createElement("div"); h.className = "dh"; h.textContent = fmt(selKey);
+    const sub = document.createElement("span");
+    sub.textContent = sc === names.length ? "전원 가능 🎉" : `${names.length}명 중 ${sc}명 가능`;
+    h.appendChild(sub); d.appendChild(h);
+    [["yes", "가능", s.yes], ["maybe", "애매", s.maybe], ["no", "불가", s.no]].forEach(([t, label, arr]) => {
+      if (!arr.length) return;
+      const row = document.createElement("div"); row.className = "drow";
+      const l = document.createElement("span"); l.className = "lab " + t; l.textContent = label; row.appendChild(l);
+      arr.forEach(n => { const c = document.createElement("span"); c.className = "nm " + t; c.textContent = n; row.appendChild(c); });
+      d.appendChild(row);
+    });
+  }
+
+  $("copyResult").onclick = () => {
+    const { names, list } = filtered();
+    if (!names.length) return toast("멤버 일정을 먼저 추가해주세요");
+    if (!list.length) return toast("추천할 날짜가 없어요");
+    const lines = [`📅 모임 날짜 후보 (${names.length}명: ${names.join(", ")})`, ""];
+    list.slice(0, 5).forEach((s, i) => {
+      const sc = score(s);
+      let l = `${i + 1}. ${fmt(s.k)} — ${sc === names.length ? "전원 가능" : `${sc}/${names.length}명`}`;
+      if (s.maybe.length) l += ` (애매: ${s.maybe.join(", ")})`;
+      if (s.no.length) l += ` (불가: ${s.no.join(", ")})`;
+      lines.push(l);
+    });
+    lines.push("", "1번 안 되면 2번으로 갑니다!");
+    copyText(lines.join("\n"), "결과를 복사했어요");
+  };
+
+  renderMe();
+})();
+</script>
+</body>
+</html>
