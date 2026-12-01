@@ -103,6 +103,7 @@
   .rank li { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
   .rank .r1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .rank .date { font-weight: 700; font-size: 15px; }
+  .rank .rk { font-size: 12px; color: var(--accent); background: #e8edfb; border-radius: 6px; padding: 2px 6px; margin-right: 4px; vertical-align: 1px; }
   .badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
   .badge.full { background: var(--yes); color: #fff; }
   .badge.part { background: #e8edfb; color: var(--accent); }
@@ -554,6 +555,12 @@
     }) };
   }
   const score = s => s.yes.length;
+  // 아무 날짜나 가능/미정/불가 사람 목록 (가능한 사람이 없는 날도)
+  function dayStat(k) {
+    const yes = [], tbd = [], no = [];
+    Object.keys(members).sort((a, b) => a.localeCompare(b, "ko")).forEach(n => { const v = members[n].dates[k]; (v === "yes" ? yes : v === "no" ? no : tbd).push(n); });
+    return { k, yes, tbd, no };
+  }
 
   function renderHost() {
     const names = Object.keys(members);
@@ -587,17 +594,46 @@
     }).sort((a, b) => score(b) - score(a) || a.no.length - b.no.length || a.k.localeCompare(b.k)) };
   }
 
+  // 공동 순위: 가능 인원과 불가 인원이 같으면 같은 등수 (1, 1, 1, 4, …)
+  function withRanks(list) {
+    let rank = 0, prev = null;
+    const out = list.map((s, i) => { const key = `${score(s)}/${s.no.length}`; if (key !== prev) { rank = i + 1; prev = key; } return { s, rank }; });
+    const cnt = {}; out.forEach(r => cnt[r.rank] = (cnt[r.rank] || 0) + 1);
+    out.forEach(r => r.tie = cnt[r.rank] > 1);
+    return out;
+  }
+  const rankLabel = r => r.tie ? `공동 ${r.rank}위` : `${r.rank}위`;
+  // 결과 공유용: 5위 안의 날짜를 동점까지 전부 넣고, 등수와 사람 구성이 같은 날은 한 묶음으로
+  function resultGroups(list, maxRank = 5) {
+    const top = withRanks(list).filter(r => r.rank <= maxRank), groups = [], map = new Map();
+    top.forEach(({ s, rank, tie }) => {
+      const g = `${rank}|${s.yes}|${s.tbd}|${s.no}`;
+      if (!map.has(g)) { const o = { rank, tie, yes: s.yes, tbd: s.tbd, no: s.no, dates: [] }; map.set(g, o); groups.push(o); }
+      map.get(g).dates.push(s.k);
+    });
+    return { top: top.map(r => r.s), groups };
+  }
+  // 지금 걸려 있는 필터를 한 줄로 (결과 공유에 같이 적어서 왜 이 날짜들인지 알 수 있게)
+  function filterNote(N) {
+    const parts = [];
+    if (hostRange) parts.push(`${fmt(hostRange.from)} ~ ${fmt(hostRange.to)}`);
+    if ($("noNoOnly").checked) parts.push("불가 없는 날만");
+    else { const min = +$("minPeople").value || 1; if (min > 1) parts.push(min === N ? "전원 가능한 날만" : `${min}명 이상 가능한 날`); }
+    const f = $("dowFilter").value; if (f !== "all") parts.push(f === "weekend" ? "주말만" : "평일만");
+    return parts.join(" · ");
+  }
+
   function renderRank() {
     const ul = $("rank"); ul.innerHTML = "";
     const { names, list } = filtered();
     if (!names.length) { ul.innerHTML = `<li class="hint" style="margin:0">멤버 일정을 먼저 추가해주세요.</li>`; $("moreBtn").classList.add("hidden"); return; }
     if (!list.length) { ul.innerHTML = `<li class="hint" style="margin:0">${$("noNoOnly").checked ? "불가가 없는 날이 없어요. 체크를 풀고 불가가 적은 날을 보세요." : "조건에 맞는 날짜가 없어요. 최소 인원을 낮춰보세요."}</li>`; $("moreBtn").classList.add("hidden"); return; }
-    list.slice(0, showN).forEach((s, i) => {
-      const sc = score(s), full = sc === names.length;
+    withRanks(list).slice(0, showN).forEach(r => {
+      const s = r.s, sc = score(s), full = sc === names.length;
       const li = document.createElement("li");
       const esc = a => a.map(x => x.replace(/[&<>]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;" }[c]))).join(", ");
       li.innerHTML = `
-        <div class="r1"><span class="date">${i + 1}. ${fmt(s.k)}</span>
+        <div class="r1"><span class="date"><span class="rk">${rankLabel(r)}</span> ${fmt(s.k)}</span>
           <span class="badge ${full ? "full" : "part"}">${full ? "전원 가능 🎉" : `${sc}/${names.length}명 가능`}</span></div>
         <div class="bar"><i style="width:${s.yes.length / names.length * 100}%;background:var(--yes)"></i><i style="width:${s.tbd.length / names.length * 100}%;background:#c9cdd6"></i><i style="width:${s.no.length / names.length * 100}%;background:#e07a7a"></i></div>
         <div class="who">
@@ -615,10 +651,13 @@
     const { names, list } = stats(), map = Object.fromEntries(list.map(s => [s.k, s])), N = names.length;
     buildMonth($("hGrid"), hY, hM, (e, k, d) => {
       e.textContent = d;
-      const s = map[k];
+      // 가능한 사람이 없어도 불가가 있으면 표시 (기간 밖·지난 날짜는 제외)
+      let s = map[k];
+      if (!s && N && !(k < todayKey) && inRange(k, hostRange)) { const t = dayStat(k); if (t.no.length) s = t; }
       if (s && N) {
         const sc = score(s);
         if (sc === N) e.classList.add("full");
+        else if (sc === 0) e.style.background = "#fbe4e4";
         else e.style.background = `rgba(46,158,91,${0.05 + (sc / N) * 0.25})`;
         // 사람마다 점 하나 (가능 → 미정 → 불가 순)
         const dots = document.createElement("span"); dots.className = "dots";
@@ -628,7 +667,7 @@
         e.appendChild(dots);
       }
       if (k === selKey) e.classList.add("sel");
-      e.onclick = () => { if (e.classList.contains("past")) return; selKey = k; renderHeat(); showDetail(map[k], names); };
+      e.onclick = () => { if (e.classList.contains("past")) return; selKey = k; renderHeat(); showDetail(s, names); };
     }, hostRange);
   }
   function showDetail(s, names) {
@@ -657,15 +696,17 @@
     const { names, list } = filtered();
     if (!names.length) return toast("멤버 일정을 먼저 추가해주세요");
     if (!list.length) return toast("추천할 날짜가 없어요");
-    const lines = [`📅 모임 날짜 후보 (${names.length}명: ${names.join(", ")})`, ""];
-    list.slice(0, 5).forEach((s, i) => {
-      const sc = score(s);
-      let l = `${i + 1}. ${fmt(s.k)} — ${sc === names.length ? "전원 가능" : `${sc}/${names.length}명 가능`}`;
-      if (s.tbd.length) l += ` (미정: ${s.tbd.join(", ")})`;
-      if (s.no.length) l += ` (불가: ${s.no.join(", ")})`;
-      lines.push(l);
+    const N = names.length, note = filterNote(N);
+    const lines = [`📅 모임 날짜 후보 (${N}명: ${names.join(", ")})`];
+    if (note) lines.push(`조건: ${note}`);
+    lines.push("");
+    resultGroups(list).groups.forEach(g => {
+      lines.push(`[${g.tie ? `공동 ${g.rank}위` : `${g.rank}위`}] ${g.yes.length === N ? "전원 가능" : `${g.yes.length}/${N}명 가능`}`);
+      lines.push(`  ${g.dates.map(fmt).join(", ")}`);
+      if (g.tbd.length) lines.push(`  미정: ${g.tbd.join(", ")}`);
+      if (g.no.length) lines.push(`  불가: ${g.no.join(", ")}`);
     });
-    lines.push("", "1번 안 되면 2번으로 갑니다!");
+    lines.push("", "위 순위부터 안 되면 다음 순위로 갑니다!");
     copyText(lines.join("\n"), "결과를 복사했어요");
   };
 
@@ -681,42 +722,68 @@
     while (t.length && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
     return t + "…";
   }
+  // 글자를 너비에 맞게 여러 줄로 (", " 단위로 끊음)
+  function wrapList(ctx, items, maxW) {
+    const lines = []; let cur = "";
+    items.forEach(it => {
+      const next = cur ? `${cur}, ${it}` : it;
+      if (cur && ctx.measureText(next).width > maxW) { lines.push(cur + ","); cur = it; } else cur = next;
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
   function drawResultImage() {
-    const { names, list } = filtered(), N = names.length, top = list.slice(0, 5);
-    const all = Object.fromEntries(stats().list.map(s => [s.k, s]));
+    const { names, list } = filtered(), N = names.length, { top, groups } = resultGroups(list), note = filterNote(N);
     // 후보 날짜가 있는 달 (최대 2개월)
     const months = [...new Set(top.map(s => s.k.slice(0, 7)))].sort().slice(0, 2);
-    const W = 400, P = 18, S = 2, ROW = 54, CW = (W - P * 2) / 7, CH = 42;
+    const W = 400, P = 18, S = 2, CW = (W - P * 2) / 7, CH = 42, IN = W - P * 2 - 24;
     const weeksOf = ym => { const [y, m] = ym.split("-").map(Number); return Math.ceil((new Date(y, m - 1, 1).getDay() + new Date(y, m, 0).getDate()) / 7); };
-    const H = 78 + top.length * ROW + 10 + months.reduce((s, ym) => s + 30 + 20 + weeksOf(ym) * CH + 12, 0) + 34;
+    // 높이 계산용으로 먼저 줄 나누기
+    const mctx = document.createElement("canvas").getContext("2d");
+    mctx.font = `700 15px ${FONT}`;
+    groups.forEach(g => {
+      g.lines = wrapList(mctx, g.dates.map(fmt), IN);
+      g.sub = [g.tbd.length ? `미정: ${g.tbd.join(", ")}` : "", g.no.length ? `불가: ${g.no.join(", ")}` : ""].filter(Boolean);
+      g.h = 14 + 22 + g.lines.length * 21 + g.sub.length * 17 + 8;
+    });
+    const HEAD = note ? 96 : 78;
+    const H = HEAD + groups.reduce((s, g) => s + g.h + 8, 0) + 6 + months.reduce((s, ym) => s + 30 + 20 + weeksOf(ym) * CH + 12, 0) + 52;
     const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
     const ctx = cv.getContext("2d"); ctx.scale(S, S); ctx.textBaseline = "middle";
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
     // 헤더
     ctx.textAlign = "left"; ctx.fillStyle = "#1d2330"; ctx.font = `700 20px ${FONT}`;
-    ctx.fillText("📅 모임 날짜 후보", P, 28);
+    ctx.fillText(`📅 ${hostRange && hostRange.title ? hostRange.title : "모임"} 날짜 후보`, P, 28);
     ctx.fillStyle = "#6b7385"; ctx.font = `500 12px ${FONT}`;
     ctx.fillText(fitText(ctx, `${N}명: ${names.join(", ")}`, W - P * 2), P, 54);
-    // 순위 목록
-    let y = 78;
-    top.forEach((s, i) => {
-      const sc = s.yes.length, full = sc === N;
-      rrect(ctx, P, y, W - P * 2, ROW - 8, 10);
+    if (note) { ctx.fillStyle = "#3d63dd"; ctx.font = `600 12px ${FONT}`; ctx.fillText(fitText(ctx, `조건: ${note}`, W - P * 2), P, 72); }
+    // 순위 묶음
+    let y = HEAD;
+    groups.forEach(g => {
+      const full = g.yes.length === N;
+      rrect(ctx, P, y, W - P * 2, g.h, 10);
       ctx.fillStyle = full ? "#dff3e6" : "#f6f7f9"; ctx.fill();
       ctx.strokeStyle = full ? "#2e9e5b" : "#e3e6ec"; ctx.lineWidth = 1; ctx.stroke();
-      ctx.textAlign = "left"; ctx.fillStyle = "#1d2330"; ctx.font = `700 15px ${FONT}`;
-      ctx.fillText(`${i + 1}. ${fmt(s.k)}`, P + 12, y + 16);
-      const badge = full ? "전원 가능 🎉" : `${sc}/${N}명 가능`;
-      ctx.font = `700 12px ${FONT}`; const bw = ctx.measureText(badge).width + 16;
-      rrect(ctx, W - P - 10 - bw, y + 6, bw, 20, 10);
+      // 등수 + 인원 배지
+      const rk = g.tie ? `공동 ${g.rank}위` : `${g.rank}위`;
+      ctx.font = `700 12px ${FONT}`; const rw = ctx.measureText(rk).width + 14;
+      rrect(ctx, P + 12, y + 10, rw, 20, 6); ctx.fillStyle = "#1d2330"; ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(rk, P + 12 + rw / 2, y + 20);
+      const badge = full ? "전원 가능 🎉" : `${g.yes.length}/${N}명 가능`;
+      const bw = ctx.measureText(badge).width + 16;
+      rrect(ctx, W - P - 10 - bw, y + 10, bw, 20, 10);
       ctx.fillStyle = full ? "#2e9e5b" : "#e8edfb"; ctx.fill();
-      ctx.fillStyle = full ? "#fff" : "#3d63dd"; ctx.textAlign = "center"; ctx.fillText(badge, W - P - 10 - bw / 2, y + 16);
-      const sub = [s.tbd.length ? `미정: ${s.tbd.join(", ")}` : "", s.no.length ? `불가: ${s.no.join(", ")}` : ""].filter(Boolean).join("  ·  ");
-      if (sub) { ctx.textAlign = "left"; ctx.fillStyle = "#6b7385"; ctx.font = `500 11px ${FONT}`; ctx.fillText(fitText(ctx, sub, W - P * 2 - 24), P + 12, y + 35); }
-      y += ROW;
+      ctx.fillStyle = full ? "#fff" : "#3d63dd"; ctx.fillText(badge, W - P - 10 - bw / 2, y + 20);
+      // 날짜 (동점이면 전부)
+      let ly = y + 14 + 22 + 8;
+      ctx.textAlign = "left"; ctx.fillStyle = "#1d2330"; ctx.font = `700 15px ${FONT}`;
+      g.lines.forEach(l => { ctx.fillText(l, P + 12, ly); ly += 21; });
+      ctx.font = `500 11px ${FONT}`;
+      g.sub.forEach(t => { ctx.fillStyle = t.startsWith("불가") ? "#d04545" : "#6b7385"; ctx.fillText(fitText(ctx, t, IN), P + 12, ly - 2); ly += 17; });
+      y += g.h + 8;
     });
-    y += 10;
-    // 달력 (가능 인원 수로 칠함)
+    y += 6;
+    // 달력: 초록 = 가능 인원, 빨강 = 불가 인원, 진한 테두리 = 위 후보
     const topKeys = new Set(top.map(s => s.k));
     months.forEach(ym => {
       const [yy, mm] = ym.split("-").map(Number), first = new Date(yy, mm - 1, 1).getDay(), last = new Date(yy, mm, 0).getDate();
@@ -727,20 +794,37 @@
       y += 20;
       for (let d = 1; d <= last; d++) {
         const idx = first + d - 1, x = P + (idx % 7) * CW + 2, cy = y + Math.floor(idx / 7) * CH + 2, w = CW - 4, h = CH - 4;
-        const k = `${yy}-${pad(mm)}-${pad(d)}`, s = all[k], sc = s ? s.yes.length : 0, full = N && sc === N, past = k < todayKey;
+        const k = `${yy}-${pad(mm)}-${pad(d)}`, off = k < todayKey || !inRange(k, hostRange);
+        const s = off ? null : dayStat(k), sc = s ? s.yes.length : 0, nc = s ? s.no.length : 0, full = N && sc === N;
         rrect(ctx, x, cy, w, h, 7);
-        ctx.fillStyle = full ? "#2e9e5b" : sc ? `rgba(46,158,91,${0.08 + (sc / N) * 0.3})` : past ? "#fafbfc" : "#fff"; ctx.fill();
-        ctx.lineWidth = topKeys.has(k) ? 2 : 1; ctx.strokeStyle = topKeys.has(k) ? "#1d2330" : full ? "#2e9e5b" : "#e3e6ec"; ctx.stroke();
-        ctx.fillStyle = full ? "#fff" : past ? "#c3c7d0" : "#1d2330";
-        ctx.font = `${sc ? 700 : 500} 13px ${FONT}`; ctx.fillText(String(d), x + w / 2, sc ? cy + h / 2 - 6 : cy + h / 2);
-        if (sc) { ctx.font = `700 9px ${FONT}`; ctx.fillText(`${sc}/${N}`, x + w / 2, cy + h / 2 + 9); }
+        ctx.fillStyle = off ? "#fafbfc" : full ? "#2e9e5b" : sc ? `rgba(46,158,91,${0.08 + (sc / N) * 0.3})` : nc ? "#fbe4e4" : "#fff"; ctx.fill();
+        ctx.lineWidth = topKeys.has(k) ? 2 : 1; ctx.strokeStyle = topKeys.has(k) ? "#1d2330" : full ? "#2e9e5b" : nc && !sc ? "#f0b4b4" : "#e3e6ec"; ctx.stroke();
+        const mark = sc || nc;
+        ctx.fillStyle = off ? "#c3c7d0" : full ? "#fff" : "#1d2330";
+        ctx.font = `${mark ? 700 : 500} 13px ${FONT}`; ctx.fillText(String(d), x + w / 2, mark ? cy + h / 2 - 6 : cy + h / 2);
+        if (mark) {
+          // 아랫줄: 초록 "가능 수" + 빨강 "✕불가 수"
+          ctx.font = `700 9px ${FONT}`;
+          const a = sc ? `${sc}/${N}` : "", b = nc ? `✕${nc}` : "";
+          const aw = ctx.measureText(a).width, bw2 = ctx.measureText(b).width, gap = a && b ? 4 : 0;
+          let sx = x + w / 2 - (aw + gap + bw2) / 2;
+          ctx.textAlign = "left";
+          if (a) { ctx.fillStyle = full ? "#fff" : "#1f7a45"; ctx.fillText(a, sx, cy + h / 2 + 9); sx += aw + gap; }
+          if (b) { ctx.fillStyle = full ? "#ffd6d6" : "#d04545"; ctx.fillText(b, sx, cy + h / 2 + 9); }
+          ctx.textAlign = "center";
+        }
       }
       y += weeksOf(ym) * CH + 12;
     });
-    ctx.textAlign = "left"; ctx.fillStyle = "#6b7385"; ctx.font = `500 11px ${FONT}`;
-    ctx.fillText("숫자 = 가능 인원 · 진한 테두리 = 위 후보", P, y + 10);
+    // 범례
+    ctx.textAlign = "left"; ctx.font = `600 11px ${FONT}`;
+    ctx.fillStyle = "#1f7a45"; ctx.fillText(`n/${N}`, P, y + 10);
+    ctx.fillStyle = "#6b7385"; ctx.fillText("= 가능 인원", P + 26, y + 10);
+    ctx.fillStyle = "#d04545"; ctx.fillText("✕n", P + 104, y + 10);
+    ctx.fillStyle = "#6b7385"; ctx.fillText("= 불가 인원", P + 122, y + 10);
+    ctx.fillText("진한 테두리 = 위 후보", P, y + 30);
     ctx.textAlign = "right"; ctx.fillStyle = "#a0a6b4"; ctx.font = `500 10px ${FONT}`;
-    ctx.fillText("simplemeet", W - P, y + 10);
+    ctx.fillText("simplemeet", W - P, y + 30);
     return cv;
   }
   $("copyResultImg").onclick = async () => {
