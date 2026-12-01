@@ -208,6 +208,7 @@
       <h2>4. 추천 날짜</h2>
       <p class="hint">가능한 사람이 많은 날 순서예요. 같으면 불가가 적은 날이 위로 와요. 미정인 사람에게는 따로 물어보세요.</p>
       <div class="filters">
+        <label title="가능·미정만 있는 날. 미정인 사람만 확인하면 전원 모일 수 있는 날이에요"><input type="checkbox" id="noNoOnly" /> 불가 없는 날만</label>
         <label>최소 인원 <select id="minPeople"></select></label>
         <label>요일 <select id="dowFilter">
           <option value="all">전체</option><option value="weekend">주말만</option><option value="weekday">평일만</option>
@@ -537,6 +538,8 @@
   $("hPrev").onclick = () => { if (--hM < 0) { hM = 11; hY--; } renderHeat(); };
   $("hNext").onclick = () => { if (++hM > 11) { hM = 0; hY++; } renderHeat(); };
   ["minPeople","dowFilter"].forEach(id => $(id).onchange = () => { showN = 7; renderRank(); renderHeat(); });
+  // 불가 없는 날만: 아무도 '불가'를 안 찍은 날만 보기. 이때는 최소 인원 대신 이 조건으로 거름
+  $("noNoOnly").onchange = () => { $("minPeople").disabled = $("noNoOnly").checked; showN = 7; renderRank(); };
   $("moreBtn").onclick = () => { showN += 7; renderRank(); };
 
   function stats() {
@@ -574,11 +577,12 @@
   }
 
   function filtered() {
-    const { names, list } = stats(), min = +$("minPeople").value || 1, f = $("dowFilter").value;
+    const { names, list } = stats(), min = +$("minPeople").value || 1, f = $("dowFilter").value, noNoOnly = $("noNoOnly").checked;
     return { names, list: list.filter(s => {
       const w = parseKey(s.k).getDay(), we = w === 0 || w === 6;
       if (f === "weekend" && !we) return false;
       if (f === "weekday" && we) return false;
+      if (noNoOnly) return s.no.length === 0; // 가능·미정만 있는 날
       return score(s) >= min;
     }).sort((a, b) => score(b) - score(a) || a.no.length - b.no.length || a.k.localeCompare(b.k)) };
   }
@@ -587,7 +591,7 @@
     const ul = $("rank"); ul.innerHTML = "";
     const { names, list } = filtered();
     if (!names.length) { ul.innerHTML = `<li class="hint" style="margin:0">멤버 일정을 먼저 추가해주세요.</li>`; $("moreBtn").classList.add("hidden"); return; }
-    if (!list.length) { ul.innerHTML = `<li class="hint" style="margin:0">조건에 맞는 날짜가 없어요. 최소 인원을 낮춰보세요.</li>`; $("moreBtn").classList.add("hidden"); return; }
+    if (!list.length) { ul.innerHTML = `<li class="hint" style="margin:0">${$("noNoOnly").checked ? "불가가 없는 날이 없어요. 체크를 풀고 불가가 적은 날을 보세요." : "조건에 맞는 날짜가 없어요. 최소 인원을 낮춰보세요."}</li>`; $("moreBtn").classList.add("hidden"); return; }
     list.slice(0, showN).forEach((s, i) => {
       const sc = score(s), full = sc === names.length;
       const li = document.createElement("li");
